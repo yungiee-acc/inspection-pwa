@@ -48,6 +48,10 @@ export function normText(s) {
 export function normPlate(s) {
   return normText(s).replace(/[-_.·‧•/\\]/g, '');
 }
+/** 廠商名稱正規化：再去掉連字號、括號、標點（環資與主檔常見「普誠-台中」vs「普誠台中」） */
+export function normVendor(s) {
+  return normText(s).replace(/[-－—–‐_·‧•.,()（）\/\\]/g, '');
+}
 
 /** 轉數字；空白/無法解析 → null */
 export function num(v) {

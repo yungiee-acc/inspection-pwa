@@ -1,11 +1,11 @@
 // 由「已確認的配對結果」產生報告資料模型。
 // 預覽畫面、正式 Excel、「VBA匯入資料」工作表都從同一個模型產生，三者不會不一致。
 import { RULES } from './config.js';
-import { normText, rocInfo, fmtDateTime, taipeiDate } from './util.js';
+import { normText, normVendor, rocInfo, fmtDateTime, taipeiDate } from './util.js';
 
 /** 報告上顯示的廠商名稱：優先「報告顯示名稱」→ 廠商簡稱。找不到唯一廠商時退回環資原名並標警示 */
 export function resolveVendorDisplay(hzVendorName, vendors) {
-  const hits = vendors.filter((v) => normText(v.full_name) === normText(hzVendorName));
+  const hits = vendors.filter((v) => normVendor(v.full_name) === normVendor(hzVendorName));
   if (hits.length === 1) {
     const v = hits[0];
     return { name: v.report_name || v.short_name, vendor: v, warn: v.report_name ? null : null };
