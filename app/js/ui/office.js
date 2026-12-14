@@ -1,7 +1,9 @@
 // 辦公室：匯入環資 Excel、自動配對、異常處理（人工確認）
-import { $, $$, h, esc, toast, modal, confirmBox, promptBox, badge, today, can, loadXlsx, bufferHash } from './common.js';
+import { $, $$, h, esc, toast, modal, confirmBox, promptBox, badge, today, can, loadXlsx, bufferHash, loadExcelJs, download } from './common.js';
 import { parseHz } from '../core/hz.js';
 import { buildMatchModel, autoConfirmDecisions } from '../core/match.js';
+import { buildReportModel, previewFileName } from '../core/report.js';
+import { exportReportXlsx } from '../core/exporter.js';
 import { fmtDateTime, taipeiDate, fmtKg } from '../core/util.js';
 
 const dayRange = (ymd) => ({ from: `${ymd}T00:00:00+08:00`, to: new Date(new Date(`${ymd}T00:00:00+08:00`).getTime() + 86400000).toISOString() });
@@ -107,10 +109,30 @@ export async function renderOffice(app, host, params) {
       <div class="actions" style="margin:0 0 12px">
         ${S.auto && !locked ? `<button id="all">一鍵確認全部建議配對（${S.auto} 筆）</button>` : ''}
         <a class="btn ${model.ready ? '' : 'sec'}" href="#/report?date=${date}">${model.ready ? '④ 前往產生報告預覽' : '前往報告頁（尚有 ' + blockN + ' 項待處理）'}</a></div>
+      <div class="card"><b>進貨中預覽 Excel（未審核）</b>
+        <div class="small">已確認 ${S.confirmed} / ${S.rows} 列，下載的是按下當下的預覽；未配對車次的樣磚欄位會空白。</div>
+        <div class="small muted">不含「VBA匯入資料」，不能匯入進貨自動化；匯入請用「報告」頁審核後的正式 Excel。</div>
+        <div class="actions"><button class="sec" id="pv">下載預覽 Excel（未審核）</button></div></div>
       ${blockN ? `<div class="card warn small"><b>尚未完成（${blockN} 項）：</b><ul style="margin:4px 0 0 18px;padding:0">${model.blockers.slice(0, 12).map((b) => `<li>${esc(b.msg)}</li>`).join('')}${blockN > 12 ? `<li>…還有 ${blockN - 12} 項</li>` : ''}</ul></div>` : '<div class="card okc"><b>✔ 所有項目都已處理，可以產生報告預覽。</b></div>'}
       ${model.orphans.filter((o) => !o.dismissed).length ? '<h3>無對應環資的查驗紀錄</h3>' + model.orphans.filter((o) => !o.dismissed).map(orphanCard).join('') : ''}
       <h3>全部趟次</h3>${model.trips.map(tripCard).join('')}
       ${model.orphans.filter((o) => o.dismissed).length ? `<h3>已排除的查驗（不納入報告）</h3>${model.orphans.filter((o) => o.dismissed).map((o) => `<div class="card small">${esc(o.inspection.id)}｜${esc(o.inspection.raw.vehicle_no)}｜原因：${esc(o.dismissed.note)} ${locked ? '' : `<button class="sm sec" data-a="undis" data-id="${esc(o.inspection.id)}">復原</button>`}</div>`).join('')}` : ''}`;
+    const pv = $('#pv', main);
+    if (pv) pv.onclick = async () => {
+      pv.disabled = true; pv.textContent = '產生中…';
+      try {
+        const c = await loadMatchContext(app, date); // 按下當下重新讀取，確保是最新資料
+        const rm = buildReportModel({ model: c.model, vendors: app.masters.vendors, weighDate: date });
+        const confirmedCount = rm.pages.flat().filter((r) => r && r.inspection).length;
+        await loadExcelJs();
+        const tpl = await (await fetch('data/report_template.xlsx')).arrayBuffer();
+        const meta = { status: 'preview', preparedBy: me, createdAt: new Date().toISOString(), confirmedCount, pendingCount: c.model.blockers.length };
+        const buf = await exportReportXlsx({ ExcelJS: window.ExcelJS, templateBuf: tpl, reportModel: rm, meta, erpItems: app.masters.erpItems, preview: true });
+        download(buf, previewFileName(date), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        toast('已下載預覽 Excel（未審核）', 'ok');
+      } catch (e) { console.error(e); toast('預覽匯出失敗：' + e.message, 'er', 7000); }
+      pv.disabled = false; pv.textContent = '下載預覽 Excel（未審核）';
+    };
     const all = $('#all', main); if (all) all.onclick = async () => { if (await confirmBox(`將確認 ${S.auto} 筆「唯一符合」的建議配對。\n請確定你已看過下方配對內容。`, { okText: '全部確認' })) save(autoConfirmDecisions(model, me)); };
   }
 
