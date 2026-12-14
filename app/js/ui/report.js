@@ -1,7 +1,7 @@
 // 報告：預覽 → 審核 → 正式 Excel；版本、審核狀態、更正紀錄
 import { $, $$, h, esc, toast, modal, confirmBox, promptBox, badge, can, loadExcelJs, download } from './common.js';
 import { loadMatchContext } from './office.js';
-import { buildReportModel, buildVbaRows, hashPayload, reportFileName } from '../core/report.js';
+import { buildReportModel, buildVbaRows, hashPayload, reportFileName, previewFileName } from '../core/report.js';
 import { exportReportXlsx, statusLabel } from '../core/exporter.js';
 import { sha256, stableStringify, fmtDateTime, fmtKg } from '../core/util.js';
 import { RULES } from '../core/config.js';
@@ -60,6 +60,12 @@ export async function renderReport(app, host, params) {
     const shownLabel = dlBlocked ? '更正中' : statusLabel(shown?.status);
 
     let html = '';
+    // ---- 進貨中預覽 Excel（不需審核、不建立版次；不含 VBA匯入資料）
+    const hzTotal = model.rows.length, okCount = cur.vbaRows.length;
+    html += `<div class="card"><b>進貨中預覽 Excel（未審核）</b>
+      <div class="small">依目前已匯入的環資資料與已確認配對的查驗產生，可隨時下載給主管機關檢查。目前環資 ${hzTotal} 列、已確認配對查驗 ${okCount} 筆${model.blockers.length ? `、尚待處理 ${model.blockers.length} 項（未配對車次的樣磚欄位會空白）` : ''}。</div>
+      <div class="small muted">預覽檔不含「VBA匯入資料」，不能匯入進貨自動化；匯入請用審核後的正式報告 Excel。</div>
+      <div class="actions"><button class="sec" id="pv">下載預覽 Excel（未審核）</button></div></div>`;
     // ---- 更正中提示條
     if (unlocked) html += `<div class="card warn"><b>狀態為更正中，需審核新版次才能下載 Excel</b><div class="small">v${approvedRow.version} 已解鎖，「下載正式報告 Excel」暫停。${stale ? '資料已有改動，請建立新版次並審核。' : '若沒有任何改動，管理員可按「重新鎖定」，恢復 v' + approvedRow.version + ' 可下載。'}</div></div>`;
     // ---- 前置條件
@@ -121,6 +127,22 @@ export async function renderReport(app, host, params) {
     if (rl) rl.onclick = async () => {
       if (!await confirmBox(`重新鎖定後，本日查驗與配對會再次鎖住，v${shown.version} 恢復可下載。\n\n確定重新鎖定？`, { okText: '重新鎖定' })) return;
       try { await app.db.relockDate(date, cur.dataHash); toast(`已重新鎖定，v${shown.version} 可再下載`, 'ok', 5000); draw(); } catch (e) { toast('重新鎖定失敗：' + e.message, 'er', 7000); }
+    };
+    const pv = $('#pv', body);
+    if (pv) pv.onclick = async () => {
+      pv.disabled = true; pv.textContent = '產生中…';
+      try {
+        // 按下當下重新讀取，確保是最新的環資與配對資料
+        const ctx2 = await loadMatchContext(app, date);
+        const now = await computeReport(app, ctx2);
+        await loadExcelJs();
+        const tpl = await (await fetch('data/report_template.xlsx')).arrayBuffer();
+        const meta = { status: 'preview', preparedBy: me, createdAt: new Date().toISOString(), confirmedCount: now.vbaRows.length, pendingCount: ctx2.model.blockers.length };
+        const buf = await exportReportXlsx({ ExcelJS: window.ExcelJS, templateBuf: tpl, reportModel: now.reportModel, meta, erpItems: app.masters.erpItems, preview: true });
+        download(buf, previewFileName(date), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        toast('已下載預覽 Excel（未審核）', 'ok');
+      } catch (e) { console.error(e); toast('預覽匯出失敗：' + e.message, 'er', 7000); }
+      pv.disabled = false; pv.textContent = '下載預覽 Excel（未審核）';
     };
     const xl = $('#xl', body);
     if (xl && !xl.disabled) xl.onclick = async () => {

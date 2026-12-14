@@ -1,6 +1,6 @@
 // Service Worker：讓 App 可安裝、可離線開啟「畫面」。
 // 資料一律走網路（Supabase），不快取；同網域的程式檔採「網路優先、失敗用快取」，確保有網路時一定拿到最新版。
-const CACHE = 'ipwa-shell-v1';
+const CACHE = 'ipwa-shell-v2'; // v2：報告頁新增「預覽 Excel（未審核）」
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/main.js', 'js/db.js', 'js/app-config.js',

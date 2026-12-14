@@ -1,7 +1,7 @@
 // 由「已確認的配對結果」產生報告資料模型。
 // 預覽畫面、正式 Excel、「VBA匯入資料」工作表都從同一個模型產生，三者不會不一致。
 import { RULES } from './config.js';
-import { normText, normVendor, rocInfo, fmtDateTime, taipeiDate } from './util.js';
+import { normText, normVendor, rocInfo, fmtDateTime, taipeiDate, taipeiParts } from './util.js';
 
 /** 報告上顯示的廠商名稱：優先「報告顯示名稱」→ 廠商簡稱。找不到唯一廠商時退回環資原名並標警示 */
 export function resolveVendorDisplay(hzVendorName, vendors) {
@@ -131,5 +131,10 @@ export function hashPayload(vbaRows, model) {
 export function reportFileName(weighDate, version) {
   const r = rocInfo(weighDate);
   return `${r.year}年進貨查驗報告_${r.code}_v${version}.xlsx`;
+}
+/** 預覽版檔名：115年進貨查驗報告_1151214_預覽_1430.xlsx（時間＝台北時間產生當下） */
+export function previewFileName(weighDate, when = new Date()) {
+  const r = rocInfo(weighDate), p = taipeiParts(when);
+  return `${r.year}年進貨查驗報告_${r.code}_預覽_${p.hh}${p.mm}.xlsx`;
 }
 export { taipeiDate };

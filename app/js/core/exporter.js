@@ -21,7 +21,11 @@ function parseRange(ref) { // 'A3:B4' → {c1,r1,c2,r2}
   return { c1: col(m[1]), r1: +m[2], c2: col(m[3]), r2: +m[4] };
 }
 
-export async function exportReportXlsx({ ExcelJS, templateBuf, reportModel, meta, vbaRows, changeLog = [], erpItems = [] }) {
+/**
+ * preview=true：未審核預覽版，只輸出報告頁＋「報告資訊」（註明預覽、不可匯入），
+ * 不含「VBA匯入資料」工作表，避免預覽檔被誤匯入進貨自動化。
+ */
+export async function exportReportXlsx({ ExcelJS, templateBuf, reportModel, meta, vbaRows = [], changeLog = [], erpItems = [], preview = false }) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(templateBuf);
   const tpl = wb.worksheets[0];
@@ -138,6 +142,21 @@ export async function exportReportXlsx({ ExcelJS, templateBuf, reportModel, meta
   };
   ws.headerFooter.oddFooter = `&C第&P頁，共&N頁`;
 
+  if (preview) {
+    // ================= 預覽版：只加「報告資訊」說明，不含 VBA匯入資料 =================
+    const info = wb.addWorksheet('報告資訊');
+    info.columns = [{ width: 22 }, { width: 80 }];
+    info.addRow(['進貨查驗報告資訊（預覽版）']).font = { bold: true, size: 14, color: { argb: 'FFC00000' } };
+    info.addRow([]);
+    const kv = [
+      ['報告日期', reportModel.weighDate], ['狀態', '預覽（未審核）'],
+      ['產生時間', fmtDateTime(meta.createdAt || new Date().toISOString())], ['產生人', meta.preparedBy || ''],
+      ['已確認配對查驗筆數', meta.confirmedCount ?? ''], ['尚待處理項目', meta.pendingCount ?? ''],
+      ['說明', '本檔為進貨過程中的預覽版，內容為產生當下的環資資料與已確認配對的查驗資料，尚未審核。未配對的車次樣磚欄位為空白。'],
+      ['注意', '本檔不含「VBA匯入資料」，不可作為進貨自動化匯入用。匯入請使用審核後下載的正式報告 Excel。'],
+    ];
+    kv.forEach(([k, v]) => { const r = info.addRow([k, v]); r.getCell(1).font = { bold: true }; r.getCell(2).alignment = { wrapText: true, vertical: 'top' }; });
+  } else {
   // ================= 工作表：VBA匯入資料 =================
   const vs = wb.addWorksheet('VBA匯入資料', { views: [{ state: 'frozen', ySplit: 2, xSplit: 7 }] });
   vs.addRow(VBA_COLUMNS.map((c) => c[0]));
@@ -171,6 +190,7 @@ export async function exportReportXlsx({ ExcelJS, templateBuf, reportModel, meta
   hdr.font = { bold: true }; hdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDEBF7' } };
   if (!changeLog.length) info.addRow(['v1', '初版', meta.preparedBy || '', fmtDateTime(meta.createdAt || new Date().toISOString()), '']);
   for (const c of changeLog) info.addRow([`v${c.version}`, c.reason || '', c.by || '', c.at ? fmtDateTime(c.at) : '', statusLabel(c.status)]);
+  }
 
   wb.removeWorksheet(tpl.id);
   wb.views = [{ activeTab: 0 }];
